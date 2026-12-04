@@ -2723,7 +2723,7 @@ async function certificate(pct) {
   g.fillStyle = "#6b5a3e"; g.font = "700 34px Nunito, sans-serif"; g.fillText(`Puntaje del Gran Tour: ${pct}%  ·  ${new Date().toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric" })}`, 800, 770);
   const stamps = (P.stamps && P.stamps.length ? P.stamps : [P.stamp]).filter(Boolean);
   await Promise.all(stamps.map((src, i) => new Promise(res => { const im = new Image(); im.onload = () => { const n = stamps.length, w = 150, gap = 28, x0 = 800 - (n * w + (n - 1) * gap) / 2; g.drawImage(im, x0 + i * (w + gap), 830, w, w * im.height / im.width); res(); }; im.onerror = res; im.src = src; })));
-  g.fillStyle = "#8a7550"; g.font = "700 22px Nunito, sans-serif"; g.fillText("Un proyecto de Leonardo Pérez Espinosa · Diana Ordóñez Zambrano · Carlos Jiménez López · Kevin Andrés Arias Camargo", 800, 1030); g.font = "700 20px Nunito, sans-serif"; g.fillText("github.com/rischoker/pasgoele", 800, 1060);
+  g.fillStyle = "#8a7550"; g.font = "700 22px Nunito, sans-serif"; g.fillText("Un proyecto de Leonardo Pérez Espinosa · Diana Ordóñez Zambrano · Carlos Jiménez López", 800, 1008); g.fillText("Kevin Andrés Arias Camargo y Keren Angulo", 800, 1036); g.font = "700 18px Nunito, sans-serif"; g.fillText("github.com/rischoker/pasgoele", 800, 1060);
   const url = c.toDataURL("image/png");
   const ov = document.createElement("div"); ov.className = "cert-ov";
   ov.innerHTML = `<div class="cert-box card"><img src="${url}" alt="Certificado"><div class="res-btns"><a class="big-btn gold" download="PassGO-certificado-${esc(P.name)}.png" href="${url}">⬇ Descargar</a><button class="big-btn blue" id="certClose">Cerrar</button></div></div>`;

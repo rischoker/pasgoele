@@ -590,6 +590,7 @@ body.intro-active .sound-ctrl { opacity: .85; }
   background: var(--asset-assets-bg-texture-jpg) center/500px repeat;
 }
 .intro-vignette { position: absolute; inset: 0; pointer-events: none; z-index: 1; box-shadow: inset 0 0 200px 50px rgba(4,12,15,.8); }
+.selva-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 55; display: none; }
 .intro-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 30; }
 
 /* colour-shifting magic aurora */
@@ -4360,6 +4361,300 @@ const Intro = (() => {
     if (Math.random() < 0.6) PassAudio.sfx("critter");
   }
 
+  // ---------- ¡SELVA! full-screen exuberant wildlife burst (when the passport opens wide) ----------
+  // Leaves and flowers grow in from every edge, then a sky full of macaws, toucans,
+  // morpho butterflies, hummingbirds, flamingos and colourful animal silhouettes
+  // pours out of the passport and sweeps across the whole page, peaking into the golden flash.
+  const Selva = (() => {
+    let cv, g, W = 0, H = 0, S = 1, run = null;
+    const R = (a, b) => a + Math.random() * (b - a), pick = a => a[(Math.random() * a.length) | 0];
+    const easeOutBack = p => { const c = 1.7; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); };
+    const clamp01 = v => Math.max(0, Math.min(1, v));
+    function ensure() {
+      if (cv) return;
+      cv = document.createElement("canvas");
+      cv.className = "selva-fx"; cv.setAttribute("aria-hidden", "true");
+      $("intro").appendChild(cv);
+      g = cv.getContext("2d");
+    }
+    function size() {
+      const d = Math.min(1.5, devicePixelRatio || 1);
+      W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+      S = Math.min(W, H * 1.6) / 1500;                    // creature scale for this screen
+    }
+
+    // ----- pre-rendered foliage & flowers (drawn once, stamped many times) -----
+    const LEAF_GREENS = [["#0f6b3a", "#36b25a"], ["#0b5a46", "#1fa37a"], ["#1d7a2a", "#7ccf3f"], ["#0a4f3a", "#2c9c6a"], ["#14532d", "#4ade80"]];
+    function makeMonstera(c1, c2) {
+      const L = 360, Wd = 250, o = document.createElement("canvas"); o.width = Wd; o.height = L;
+      const x = o.getContext("2d"); x.translate(Wd / 2, L);
+      const gr = x.createLinearGradient(0, 0, 0, -L); gr.addColorStop(0, c1); gr.addColorStop(1, c2);
+      x.fillStyle = gr; x.beginPath(); x.moveTo(0, 0);
+      x.bezierCurveTo(-Wd * .62, -L * .18, -Wd * .55, -L * .86, 0, -L * .98);
+      x.bezierCurveTo(Wd * .55, -L * .86, Wd * .62, -L * .18, 0, 0); x.fill();
+      // monstera splits & holes
+      x.globalCompositeOperation = "destination-out";
+      for (let i = 0; i < 5; i++) {
+        const yy = -L * (.22 + i * .14), w = Wd * (.5 - Math.abs(i - 2) * .06);
+        [-1, 1].forEach(s => { x.beginPath(); x.moveTo(s * w * .25, yy); x.lineTo(s * w * 1.2, yy - 30); x.lineTo(s * w * 1.2, yy - 10); x.closePath(); x.fill();
+          x.beginPath(); x.ellipse(s * w * .16, yy - 6, 7, 12, s * .4, 0, 7); x.fill(); });
+      }
+      x.globalCompositeOperation = "source-over";
+      x.strokeStyle = "rgba(220,255,200,.35)"; x.lineWidth = 5; x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(4, -L * .5, 0, -L * .95); x.stroke();
+      return o;
+    }
+    function makePalm(c1, c2) {
+      const L = 420, Wd = 260, o = document.createElement("canvas"); o.width = Wd; o.height = L;
+      const x = o.getContext("2d"); x.translate(Wd / 2, L); x.lineCap = "round";
+      x.strokeStyle = c1; x.lineWidth = 7; x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(12, -L * .5, 0, -L * .97); x.stroke();
+      for (let i = 0; i < 17; i++) {
+        const p = i / 17, y = -L * (.08 + p * .86), len = Wd * .5 * Math.sin(Math.PI * (.15 + p * .8)) + 18;
+        [-1, 1].forEach(s => {
+          const gr = x.createLinearGradient(0, y, s * len, y - 40); gr.addColorStop(0, c1); gr.addColorStop(1, c2);
+          x.fillStyle = gr; x.beginPath(); x.moveTo(0, y); x.quadraticCurveTo(s * len * .5, y - 34, s * len, y - 46 + p * 10);
+          x.quadraticCurveTo(s * len * .5, y - 12, 0, y + 8); x.fill();
+        });
+      }
+      return o;
+    }
+    function makeHeliconia() {
+      const o = document.createElement("canvas"); o.width = 140; o.height = 300;
+      const x = o.getContext("2d"); x.translate(70, 300);
+      x.strokeStyle = "#1d6b34"; x.lineWidth = 8; x.beginPath(); x.moveTo(0, 0); x.lineTo(0, -280); x.stroke();
+      for (let i = 0; i < 6; i++) {
+        const s = i % 2 ? 1 : -1, y = -60 - i * 38;
+        x.fillStyle = i % 2 ? "#ff3b3b" : "#ff5a36"; x.beginPath(); x.moveTo(0, y); x.quadraticCurveTo(s * 58, y - 6, s * 66, y - 36); x.quadraticCurveTo(s * 30, y - 20, 0, y - 18); x.fill();
+        x.fillStyle = "#ffd23f"; x.beginPath(); x.moveTo(s * 56, y - 24); x.quadraticCurveTo(s * 64, y - 30, s * 66, y - 36); x.lineTo(s * 50, y - 28); x.fill();
+      }
+      return o;
+    }
+    function makeHibiscus(petal, mid) {
+      const R0 = 70, o = document.createElement("canvas"); o.width = o.height = R0 * 2 + 10;
+      const x = o.getContext("2d"); x.translate(R0 + 5, R0 + 5);
+      for (let i = 0; i < 5; i++) {
+        x.save(); x.rotate(i * Math.PI * 2 / 5);
+        const gr = x.createRadialGradient(0, 0, 4, 0, -R0 * .5, R0); gr.addColorStop(0, mid); gr.addColorStop(.35, petal); gr.addColorStop(1, petal);
+        x.fillStyle = gr; x.beginPath(); x.moveTo(0, 0); x.bezierCurveTo(-R0 * .75, -R0 * .45, -R0 * .55, -R0 * 1.05, 0, -R0 * .92);
+        x.bezierCurveTo(R0 * .55, -R0 * 1.05, R0 * .75, -R0 * .45, 0, 0); x.fill(); x.restore();
+      }
+      x.strokeStyle = "#ffe066"; x.lineWidth = 4; x.beginPath(); x.moveTo(0, 0); x.lineTo(R0 * .35, -R0 * .55); x.stroke();
+      x.fillStyle = "#ffe066"; for (let i = 0; i < 7; i++) { x.beginPath(); x.arc(R0 * .35 + R(-6, 6), -R0 * .55 + R(-6, 6), 3.5, 0, 7); x.fill(); }
+      return o;
+    }
+    let ART = null;
+    function art() {
+      if (ART) return ART;
+      ART = { leaves: [], flowers: [] };
+      LEAF_GREENS.forEach(([a, b]) => { ART.leaves.push(makeMonstera(a, b)); ART.leaves.push(makePalm(a, b)); });
+      ART.helic = makeHeliconia();
+      [["#ff2d6f", "#8a0030"], ["#ff7a1a", "#b31d00"], ["#ffcc00", "#e85d04"], ["#ff4fd8", "#7a0f8c"], ["#ff3b3b", "#6d0012"]].forEach(([p, m]) => ART.flowers.push(makeHibiscus(p, m)));
+      return ART;
+    }
+
+    // ----- creatures (vector, facing left; flipped when flying right) -----
+    const MACAWS = [{ b: "#e8352e", w1: "#f5c518", w2: "#1e6fd9", t: "#c81d25" }, { b: "#1e8be0", w1: "#ffc83d", w2: "#0b4fa8", t: "#1667b8" }, { b: "#2ab24a", w1: "#e8352e", w2: "#1e6fd9", t: "#1d8a39" }];
+    function macaw(t, c) {
+      const f = Math.sin(t * 13);
+      g.fillStyle = c.t; g.beginPath(); g.moveTo(14, -2); g.lineTo(78, 6); g.lineTo(80, 12); g.lineTo(14, 6); g.fill();   // long tail
+      g.fillStyle = c.w2; g.beginPath(); g.moveTo(-6, -2); g.quadraticCurveTo(10, -46 * f - 6, 30, -40 * f - 4); g.quadraticCurveTo(18, -8, 10, 0); g.fill(); // far wing
+      g.fillStyle = c.b; g.beginPath(); g.ellipse(0, 0, 26, 10, 0, 0, 7); g.fill();
+      g.beginPath(); g.arc(-26, -4, 9, 0, 7); g.fill();
+      g.fillStyle = "#fff"; g.beginPath(); g.arc(-28, -5, 4, 0, 7); g.fill(); g.fillStyle = "#111"; g.beginPath(); g.arc(-29, -5, 1.8, 0, 7); g.fill();
+      g.fillStyle = "#2b2b2b"; g.beginPath(); g.moveTo(-33, -7); g.quadraticCurveTo(-46, -4, -38, 6); g.lineTo(-32, 1); g.fill();
+      g.fillStyle = c.w1; g.beginPath(); g.moveTo(-8, 0); g.quadraticCurveTo(4, -50 * f - 4, 24, -46 * f); g.quadraticCurveTo(12, -6, 6, 4); g.fill();   // near wing
+      g.fillStyle = c.w2; g.beginPath(); g.moveTo(10, -30 * f); g.quadraticCurveTo(18, -48 * f, 26, -46 * f); g.lineTo(16, -20 * f); g.fill();
+    }
+    const GR = {};
+    function toucan(t) {
+      const f = Math.sin(t * 11);
+      g.fillStyle = "#111"; g.beginPath(); g.moveTo(-2, 0); g.quadraticCurveTo(10, -40 * f - 4, 28, -34 * f); g.quadraticCurveTo(16, -4, 10, 2); g.fill();
+      g.beginPath(); g.ellipse(4, 0, 24, 12, 0, 0, 7); g.fill(); g.fillRect(20, -4, 22, 9);
+      g.fillStyle = "#fff6cc"; g.beginPath(); g.ellipse(-14, 2, 9, 9, 0, 0, 7); g.fill();
+      if (!GR.beak) { GR.beak = g.createLinearGradient(-60, 0, -18, 0); GR.beak.addColorStop(0, "#ff4d00"); GR.beak.addColorStop(.5, "#ffb000"); GR.beak.addColorStop(1, "#7ed957"); }
+      g.fillStyle = GR.beak; g.beginPath(); g.moveTo(-18, -9); g.quadraticCurveTo(-52, -14, -62, 0); g.quadraticCurveTo(-46, 4, -18, 4); g.fill();
+      g.fillStyle = "#111"; g.beginPath(); g.arc(-16, -6, 2.4, 0, 7); g.fill();
+      g.fillStyle = "#2a2a2a"; g.beginPath(); g.moveTo(-4, 2); g.quadraticCurveTo(8, -36 * f, 24, -30 * f); g.quadraticCurveTo(12, 0, 6, 6); g.fill();
+    }
+    const MORPHO = [["#00d4ff", "#0047ff"], ["#3af2d0", "#0077b6"], ["#ffb703", "#fb5607"], ["#ff5ccd", "#7209b7"], ["#c6ff3d", "#2b9348"]];
+    function butterfly(t, c) {
+      const s = Math.abs(Math.cos(t * 15)) * .85 + .15;
+      g.save(); g.scale(s, 1);
+      const key = c[0] + c[1];
+      if (!GR[key]) { const gr = g.createRadialGradient(0, 0, 2, 0, 0, 30); gr.addColorStop(0, c[0]); gr.addColorStop(1, c[1]); GR[key] = gr; }
+      g.fillStyle = GR[key]; g.beginPath(); g.ellipse(-13, -9, 14, 18, -.5, 0, 7); g.ellipse(13, -9, 14, 18, .5, 0, 7); g.fill();
+      g.beginPath(); g.ellipse(-9, 12, 8, 12, .4, 0, 7); g.ellipse(9, 12, 8, 12, -.4, 0, 7); g.fill();
+      g.fillStyle = "rgba(0,0,0,.55)"; g.beginPath(); g.arc(-18, -16, 3, 0, 7); g.arc(18, -16, 3, 0, 7); g.fill();
+      g.restore(); g.fillStyle = "#1b1b1b"; g.fillRect(-1.6, -16, 3.2, 34);
+    }
+    const HUMMS = [["#14d38a", "#e0006a"], ["#00b4d8", "#7b2cbf"], ["#57cc99", "#ff7b00"]];
+    function hummingbird(t, c) {
+      const f = Math.sin(t * 60);
+      g.fillStyle = "rgba(255,255,255,.35)"; g.beginPath(); g.ellipse(4, -10, 8, 20, .5 + f * .5, 0, 7); g.fill();
+      g.fillStyle = c[0]; g.beginPath(); g.ellipse(4, 0, 15, 7, -.15, 0, 7); g.fill(); g.beginPath(); g.moveTo(16, 0); g.lineTo(30, -6); g.lineTo(30, 6); g.fill();
+      g.fillStyle = c[1]; g.beginPath(); g.ellipse(-8, 2, 6, 5, 0, 0, 7); g.fill();
+      g.fillStyle = c[0]; g.beginPath(); g.arc(-10, -4, 6, 0, 7); g.fill();
+      g.strokeStyle = "#222"; g.lineWidth = 2; g.beginPath(); g.moveTo(-15, -4); g.lineTo(-32, -2); g.stroke();
+    }
+    function flamingo(t) {
+      const f = Math.sin(t * 9), c = "#f47a9a";
+      g.fillStyle = c; g.strokeStyle = c; g.lineCap = "round";
+      g.beginPath(); g.ellipse(0, 0, 24, 10, 0, 0, 7); g.fill();
+      g.lineWidth = 4; g.beginPath(); g.moveTo(-20, -2); g.quadraticCurveTo(-42, -6, -56, -2); g.stroke();
+      g.beginPath(); g.arc(-58, -2, 5, 0, 7); g.fill(); g.fillStyle = "#222"; g.beginPath(); g.moveTo(-62, -2); g.lineTo(-70, 4); g.lineTo(-60, 2); g.fill();
+      g.lineWidth = 3; g.beginPath(); g.moveTo(20, 2); g.lineTo(64, 6); g.stroke();
+      g.fillStyle = "#ff9fb5"; g.beginPath(); g.moveTo(-10, -4); g.lineTo(14, -4); g.lineTo(4, -4 - 34 * f); g.fill();
+      g.fillStyle = "#222"; g.beginPath(); g.moveTo(4, -4 - 34 * f); g.lineTo(10, -4 - 22 * f); g.lineTo(0, -4 - 24 * f); g.fill();
+    }
+
+    let parts = [], blooms = [];
+    function spawnFlyer(mode) {
+      const r = Math.random();
+      let kind, c, base;
+      if (r < 0.26) { kind = "macaw"; c = pick(MACAWS); base = 1.1; }
+      else if (r < 0.37) { kind = "toucan"; base = 1.05; }
+      else if (r < 0.62) { kind = "butterfly"; c = pick(MORPHO); base = 1; }
+      else if (r < 0.72) { kind = "humm"; c = pick(HUMMS); base = .9; }
+      else if (r < 0.80) { kind = "flamingo"; base = 1.05; }
+      else { kind = "sprite"; c = animalSprites.length ? pick(animalSprites) : null; if (!c) { kind = "butterfly"; c = pick(MORPHO); } base = 1; }
+      const sc = base * R(.55, 1.55) * S * 1.35;
+      let x, y, vx, vy;
+      const spd = (kind === "butterfly" ? 300 : kind === "humm" ? 520 : 560) * R(.8, 1.5) * (W / 1600 + .35);
+      if (mode === "burst") {                // out of the passport, in every direction
+        const a = R(0, Math.PI * 2); x = run.cx + Math.cos(a) * 30; y = run.cy + Math.sin(a) * 30;
+        vx = Math.cos(a) * spd * 1.15; vy = Math.sin(a) * spd * .9;
+      } else {                               // sweeping streams across the whole page
+        const fromLeft = Math.random() < .5;
+        x = fromLeft ? -120 - R(0, 200) : W + 120 + R(0, 200); y = R(-.05, 1.05) * H;
+        const a = (fromLeft ? 0 : Math.PI) + R(-.35, .35); vx = Math.cos(a) * spd; vy = Math.sin(a) * spd - R(0, 60);
+      }
+      parts.push({ kind, c, x, y, vx, vy, sc, ph: R(0, 10), wob: R(1, 3), rot: R(-.2, .2), vr: kind === "sprite" ? R(-.8, .8) : 0, ang: 0, z: Math.random() });
+    }
+    function spawnRunner() {                 // land animals bounding along the bottom of the page
+      if (!animalSprites.length) return;
+      const s = pick(animalSprites), fromLeft = Math.random() < .5, sc = R(.7, 1.3) * S * 1.2;
+      parts.push({ kind: "runner", c: s, x: fromLeft ? -100 : W + 100, y: H * R(.78, .97), base: 0, vx: (fromLeft ? 1 : -1) * R(380, 640) * (W / 1600 + .35), vy: 0,
+        sc, ph: R(0, 6), hop: R(5, 8), amp: R(40, 110) * S * 1.4, z: 1 });
+    }
+    function plantFoliage() {               // leaves rooted outside every edge, pointing in
+      const A = art(); blooms = [];
+      const per = Math.round(10 + (W + H) / 220);
+      for (let i = 0; i < per; i++) {
+        const u = (i + R(-.3, .3)) / per, P = 2 * (W + H), d = u * P;
+        let x, y, ang;
+        if (d < W) { x = d; y = H + 30; ang = 0; }
+        else if (d < W + H) { x = W + 30; y = H - (d - W); ang = -Math.PI / 2; }
+        else if (d < 2 * W + H) { x = W - (d - W - H); y = -30; ang = Math.PI; }
+        else { x = -30; y = d - 2 * W - H; ang = Math.PI / 2; }
+        const corner = Math.min(x, W - x) < W * .18 && Math.min(y, H - y) < H * .25;
+        blooms.push({ img: pick(A.leaves), x, y, ang: ang + R(-.55, .55), sc: R(.45, .8) * (corner ? 1.3 : 1) * Math.max(.7, S),
+          d: R(0, .55), sway: R(.6, 1.4), ph: R(0, 6), layer: 0 });
+      }
+      // corner heliconias and a ring of hibiscus flowers
+      [[0, H, Math.PI / 4.5], [W, H, -Math.PI / 4.5], [0, 0, Math.PI * .8], [W, 0, -Math.PI * .8]].forEach(([x, y, a]) => {
+        blooms.push({ img: A.helic, x, y, ang: a + R(-.2, .2), sc: R(.9, 1.15) * Math.max(.7, S), d: R(.25, .5), sway: 1.6, ph: R(0, 6), layer: 1 });
+      });
+      const nf = Math.round(per * .9);
+      for (let i = 0; i < nf; i++) {
+        const u = R(0, 1), side = (Math.random() * 4) | 0, inset = R(.02, .1);
+        const x = side < 2 ? u * W : (side === 2 ? inset * W : (1 - inset) * W);
+        const y = side < 2 ? (side === 0 ? (1 - inset) * H : inset * H) : u * H;
+        blooms.push({ img: pick(A.flowers), x, y, ang: R(0, 7), sc: R(.35, .75) * Math.max(.7, S * 1.3), d: R(.35, 1.1), sway: .4, ph: R(0, 6), layer: 2, flower: true });
+      }
+      blooms.sort((a, b) => a.layer - b.layer);
+    }
+
+    function frame(now) {
+      if (!run) return;
+      const t = (now - run.t0) / 1000, dt = Math.min(.05, (now - (run.last || now)) / 1000); run.last = now;
+      // adaptive density: if the PC struggles, spawn less
+      run.slow = run.slow * .92 + (dt > .034 ? 1 : 0) * .08;
+      const dens = run.slow > .5 ? .45 : 1;
+      g.clearRect(0, 0, W, H);
+      const out = t > run.peak ? clamp01((t - run.peak) / .7) : 0;   // everything leaves after the flash
+      // 1) green tint of the jungle air
+      const air = clamp01(t / .8) * (1 - out);
+      if (air > 0) {
+        const gr = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .2, W / 2, H / 2, Math.hypot(W, H) * .65);
+        gr.addColorStop(0, "rgba(40,170,110,0)"); gr.addColorStop(1, `rgba(6,60,38,${.55 * air})`);
+        g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      }
+      // 2) spawn the crowd: a passport burst, then streams that fill the sky
+      if (t < run.peak - .1) {
+        const ramp = t < .5 ? 1.5 : t < 1.4 ? 3 : 4.5;
+        const area = (W * H) / (1600 * 900);
+        const n = ramp * dens * Math.sqrt(Math.max(.4, area)) * dt * 60; run.acc = (run.acc || 0) + n;
+        while (run.acc >= 1) { run.acc--; spawnFlyer(t < 1.1 && Math.random() < .6 ? "burst" : "stream"); }
+        if (Math.random() < dt * 5 * dens) spawnRunner();
+        if (Math.random() < dt * 14) PassAudio.sfx("critter");
+      }
+      // 3) creatures behind the foliage (far ones), then foliage, then near ones
+      const drawCreature = p => {
+        g.save(); g.globalAlpha = Math.max(0, 1 - out * 1.4);
+        if (p.kind === "runner") {
+          const hop = Math.abs(Math.sin(t * p.hop + p.ph));
+          g.translate(p.x, p.y - hop * p.amp); g.scale(p.vx > 0 ? -1 : 1, 1); g.rotate((hop - .5) * .25);
+          const s = 120 * p.sc / 120; g.drawImage(p.c.img, -p.c.img.width * s / 2, -p.c.img.height * s / 2, p.c.img.width * s, p.c.img.height * s);
+        } else {
+          g.translate(p.x, p.y);
+          if (p.kind === "sprite") { p.ang += p.vr * dt; g.rotate(p.ang); const s = .6 * p.sc; const im = p.c.img;
+            g.scale(p.vx > 0 ? -1 : 1, 1); if (p.c.flyer) g.scale(1, .75 + .25 * Math.abs(Math.sin(t * 16 + p.ph)));
+            g.drawImage(im, -im.width * s / 2, -im.height * s / 2, im.width * s, im.height * s); }
+          else {
+            g.rotate(Math.atan2(p.vy, p.vx) - Math.PI + p.rot); if (p.vx > 0) g.scale(1, -1);
+            g.scale(p.sc, p.sc);
+            const tt = t + p.ph;
+            if (p.kind === "macaw") macaw(tt, p.c); else if (p.kind === "toucan") toucan(tt);
+            else if (p.kind === "butterfly") butterfly(tt, p.c); else if (p.kind === "humm") hummingbird(tt, p.c); else flamingo(tt);
+          }
+        }
+        g.restore();
+      };
+      for (const p of parts) {
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        if (p.kind !== "runner") { p.y += Math.sin(t * p.wob + p.ph) * 50 * dt; if (p.kind === "butterfly" || p.kind === "humm") p.x += Math.cos(t * 3 + p.ph) * 60 * dt; }
+      }
+      parts.forEach(p => { if (p.z < .35) drawCreature(p); });
+      // foliage grows in, sways, and pulls back out after the flash
+      for (const b of blooms) {
+        const p = clamp01((t - b.d) / (b.flower ? .45 : .8)); if (p <= 0) continue;
+        const grow = easeOutBack(p) * (1 - out * out);
+        if (grow <= .01) continue;
+        g.save(); g.translate(b.x, b.y);
+        if (b.flower) { g.rotate(b.ang + t * .3); const s = b.sc * grow; g.drawImage(b.img, -b.img.width * s / 2, -b.img.height * s / 2, b.img.width * s, b.img.height * s); }
+        else { g.rotate(b.ang + Math.sin(t * b.sway + b.ph) * .06); const s = b.sc * grow; g.drawImage(b.img, -b.img.width * s / 2, -b.img.height * s, b.img.width * s, b.img.height * s); }
+        g.restore();
+      }
+      parts.forEach(p => { if (p.z >= .35) drawCreature(p); });
+      parts = parts.filter(p => p.x > -300 && p.x < W + 300 && p.y > -300 && p.y < H + 300);
+      // 4) golden light rising towards the flash
+      if (t > run.peak - .9 && out < 1) {
+        const k = t < run.peak ? clamp01((t - run.peak + .9) / .9) : 1 - out;
+        const gr = g.createRadialGradient(run.cx, run.cy, 0, run.cx, run.cy, Math.hypot(W, H) * (.15 + .6 * k));
+        gr.addColorStop(0, `rgba(255,248,220,${.9 * k})`); gr.addColorStop(.4, `rgba(255,214,102,${.45 * k})`); gr.addColorStop(1, "rgba(255,200,60,0)");
+        g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      }
+      if (t >= run.peak && !run.peaked) {
+        run.peaked = true; run.onPeak();
+        // everyone scatters off the page behind the flash
+        for (const p of parts) { const dx = p.x - run.cx, dy = p.y - run.cy, d = Math.hypot(dx, dy) || 1; p.vx += dx / d * 1400; p.vy += dy / d * 1400; if (p.kind === "runner") p.kind = "sprite", p.vr = 0, p.ang = 0, p.rot = 0, p.wob = 1; }
+      }
+      if (out >= 1) { stop(); return; }
+      requestAnimationFrame(frame);
+    }
+    function stop() { run = null; parts = []; if (g) g.clearRect(0, 0, W, H); if (cv) cv.style.display = "none"; removeEventListener("resize", onResize); }
+    function onResize() { if (run) { size(); plantFoliage(); } }
+    // resolves at the peak (when the golden flash should fire); keeps fading out by itself afterwards
+    function play(cx, cy, peak = 3.4) {
+      ensure(); size(); cv.style.display = "block"; parts = [];
+      return new Promise(res => {
+        run = { t0: performance.now(), cx, cy, peak, onPeak: res, slow: 0 };
+        plantFoliage(); addEventListener("resize", onResize);
+        requestAnimationFrame(frame);
+      });
+    }
+    return { play, stop };
+  })();
+
   // ---------- helpers ----------
   function show(sceneId) {
     document.querySelectorAll(".intro .scene").forEach(s => {
@@ -4416,8 +4711,10 @@ const Intro = (() => {
     PassAudio.sfx("magic");
     const [cx, cy] = center(book);
     fx.sparkle(cx, cy, 40, 240);
-    releaseAnimals(cx, cy, 16, 1.25);
-    await sleep(REDUCED_MOTION ? 200 : 1300);
+    if (REDUCED_MOTION) { releaseAnimals(cx, cy, 16, 1.25); await sleep(200); return; }
+    // ¡la selva sale del pasaporte! — fills the whole page, then peaks into the golden flash
+    releaseAnimals(cx, cy, 10, 1.4);
+    try { await Selva.play(cx, cy); } catch (e) { await sleep(1300); }
   }
 
   async function flashToWelcome(withFlash = true) {

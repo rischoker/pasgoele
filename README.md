@@ -22,4 +22,4 @@ En `challenge.html`, busca `const CHALLENGES`: ahí están todas las preguntas, 
 Las voces del juego usan la síntesis de voz del navegador. Funcionan mejor en Chrome o Edge, que traen voces en español latinoamericano (es-CO, es-MX).
 
 ## Créditos
-Creado por Leonardo Pérez Espinosa. Proyecto universitario con Diana Ordóñez Zambrano, Carlos Jiménez López y Kevin Andrés Arias Camargo.
+Creado por Leonardo Pérez Espinosa. Proyecto universitario con Diana Ordóñez Zambrano, Carlos Jiménez López, Kevin Andrés Arias Camargo y Keren Angulo.
